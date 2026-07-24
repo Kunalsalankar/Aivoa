@@ -2,7 +2,7 @@ import axios from 'axios';
 
 const api = axios.create({
   baseURL: '/api',
-  timeout: 120000,
+  timeout: 600000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -11,6 +11,7 @@ export const extractFromDocument = async (file, onProgress) => {
   formData.append('file', file);
   const response = await api.post('/complaints/extract/document', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 600000,
     onUploadProgress: (e) => {
       if (onProgress && e.total) {
         onProgress(Math.round((e.loaded / e.total) * 30));
@@ -21,7 +22,7 @@ export const extractFromDocument = async (file, onProgress) => {
 };
 
 export const extractFromText = async (text) => {
-  const response = await api.post('/complaints/extract/text', { text });
+  const response = await api.post('/complaints/extract/text', { text }, { timeout: 600000 });
   return response.data;
 };
 

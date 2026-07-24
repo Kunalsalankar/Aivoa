@@ -8,6 +8,7 @@ from langgraph.graph import StateGraph, END
 
 from app.agents.state import ComplaintAnalysisState
 from app.services.llm_service import gemini_client
+from app.services.response_utils import clean_text_response
 
 ANALYSIS_SYSTEM_PROMPT = """You are a senior QA Director in pharmaceutical manufacturing with expertise in:
 - ICH Q7 (API GMP), ICH Q10 (Pharmaceutical Quality System)
@@ -42,10 +43,9 @@ Return JSON:
 }}"""
 
     try:
-        response = await gemini_client.generate_json(prompt, ANALYSIS_SYSTEM_PROMPT)
-        cleaned = re.sub(r"```json\s*|\s*```", "", response).strip()
-        result = json.loads(cleaned)
-        return {**state, "risk_classification": result.get("risk_classification", "")}
+        response = await gemini_client.generate(prompt, ANALYSIS_SYSTEM_PROMPT)
+        cleaned = clean_text_response(response)
+        return {**state, "risk_classification": cleaned}
     except Exception as e:
         return {**state, "risk_classification": f"Risk analysis pending: {str(e)}", "errors": [str(e)]}
 
@@ -66,10 +66,9 @@ Return JSON:
 }}"""
 
     try:
-        response = await gemini_client.generate_json(prompt, ANALYSIS_SYSTEM_PROMPT)
-        cleaned = re.sub(r"```json\s*|\s*```", "", response).strip()
-        result = json.loads(cleaned)
-        return {**state, "root_cause_recommendation": result.get("root_cause_recommendation", "")}
+        response = await gemini_client.generate(prompt, ANALYSIS_SYSTEM_PROMPT)
+        cleaned = clean_text_response(response)
+        return {**state, "root_cause_recommendation": cleaned}
     except Exception as e:
         return {**state, "root_cause_recommendation": f"Root cause analysis pending: {str(e)}", "errors": [str(e)]}
 
@@ -95,10 +94,9 @@ Return JSON:
 }}"""
 
     try:
-        response = await gemini_client.generate_json(prompt, ANALYSIS_SYSTEM_PROMPT)
-        cleaned = re.sub(r"```json\s*|\s*```", "", response).strip()
-        result = json.loads(cleaned)
-        return {**state, "capa_recommendation": result.get("capa_recommendation", "")}
+        response = await gemini_client.generate(prompt, ANALYSIS_SYSTEM_PROMPT)
+        cleaned = clean_text_response(response)
+        return {**state, "capa_recommendation": cleaned}
     except Exception as e:
         return {**state, "capa_recommendation": f"CAPA recommendation pending: {str(e)}", "errors": [str(e)]}
 
@@ -190,10 +188,9 @@ Return JSON:
 }}"""
 
     try:
-        response = await gemini_client.generate_json(prompt, ANALYSIS_SYSTEM_PROMPT)
-        cleaned = re.sub(r"```json\s*|\s*```", "", response).strip()
-        result = json.loads(cleaned)
-        return {**state, "summary": result.get("summary", ""), "status": "completed"}
+        response = await gemini_client.generate(prompt, ANALYSIS_SYSTEM_PROMPT)
+        cleaned = clean_text_response(response)
+        return {**state, "summary": cleaned, "status": "completed"}
     except Exception as e:
         return {**state, "summary": "Summary generation pending.", "status": "completed_with_errors", "errors": [str(e)]}
 
@@ -220,3 +217,115 @@ def build_analysis_graph() -> StateGraph:
 
 
 analysis_agent = build_analysis_graph()
+
+
+def _compute_completeness(data: dict) -> tuple[float, list[str]]:
+    required_fields = [
+        "complaint_source", "customer_name", "product_name", "batch_lot_number",
+        "complaint_type", "complaint_date", "description", "initial_severity", "priority",
+    ]
+    recommended_fields = [
+        "product_strength", "manufacturing_date", "expiry_date", "quantity_affected",
+    ]
+    gaps = []
+    for field in required_fields:
+        if not data.get(field):
+            gaps.append(f"Required field missing: {field.replace('_', ' ').title()}")
+    for field in recommended_fields:
+        if not data.get(field):
+            gaps.append(f"Recommended field missing: {field.replace('_', ' ').title()}")
+    filled_required = sum(1 for f in required_fields if data.get(f))
+    filled_recommended = sum(1 for f in recommended_fields if data.get(f))
+    score = (filled_required / len(required_fields)) * 0.7 + (filled_recommended / len(recommended_fields)) * 0.3
+    return round(score * 100, 1), gaps
+
+
+def _detect_duplicates(data: dict, existing: list[dict]) -> list[dict]:
+    matches = []
+    for complaint in existing:
+        matching_fields = []
+        score = 0.0
+        if data.get("batch_lot_number") and complaint.get("batch_lot_number"):
+            if data["batch_lot_number"].lower() == complaint["batch_lot_number"].lower():
+                matching_fields.append("batch_lot_number")
+                score += 0.5
+        if data.get("product_name") and complaint.get("product_name"):
+            if data["product_name"].lower() == complaint["product_name"].lower():
+                matching_fields.append("product_name")
+                score += 0.2
+        if data.get("customer_name") and complaint.get("customer_name"):
+            if data["customer_name"].lower() == complaint["customer_name"].lower():
+                matching_fields.append("customer_name")
+                score += 0.2
+        if score >= 0.5:
+            matches.append({
+                "complaint_id": complaint.get("id"),
+                "complaint_number": complaint.get("complaint_number"),
+                "similarity_score": round(score, 2),
+                "matching_fields": matching_fields,
+                "summary": f"Potential duplicate: {complaint.get('complaint_number')} - "
+                           f"{complaint.get('product_name', 'Unknown product')}",
+            })
+    return matches
+
+
+async def run_fast_analysis(data: dict, existing: list[dict]) -> dict:
+    """Single LLM call for all analysis fields — avoids timeout from sequential calls."""
+    completeness_score, completeness_gaps = _compute_completeness(data)
+    duplicate_matches = _detect_duplicates(data, existing)
+
+    prompt = f"""Analyze this pharmaceutical customer complaint and return a complete QA assessment.
+
+Complaint Data:
+{json.dumps(data, indent=2, default=str)}
+
+Return a plain-text report with four clearly labeled sections. Use the exact section headers below (case-insensitive), each followed by a colon and the content:
+
+RISK CLASSIFICATION:
+ROOT CAUSE RECOMMENDATION:
+CAPA RECOMMENDATION:
+SUMMARY:
+
+Provide human-readable, concise answers under each header. Do NOT return JSON or code fences.
+"""
+    try:
+        response = await gemini_client.generate(prompt, ANALYSIS_SYSTEM_PROMPT)
+        cleaned = clean_text_response(response)
+
+        # Extract labeled sections
+        headers = [
+            "RISK CLASSIFICATION",
+            "ROOT CAUSE RECOMMENDATION",
+            "CAPA RECOMMENDATION",
+            "SUMMARY",
+        ]
+        regex = r"(?i)(" + "|".join([re.escape(h) for h in headers]) + r")\s*[:\-]?"
+        matches = list(re.finditer(regex, cleaned))
+        sections = {}
+        if matches:
+            for i, m in enumerate(matches):
+                header = m.group(1).upper()
+                start = m.end()
+                end = matches[i + 1].start() if i + 1 < len(matches) else len(cleaned)
+                sections[header] = cleaned[start:end].strip()
+        else:
+            # No headers found — place whole response into SUMMARY
+            sections["SUMMARY"] = cleaned
+
+    except Exception as e:
+        sections = {
+            "RISK CLASSIFICATION": f"Analysis pending: {str(e)}",
+            "ROOT CAUSE RECOMMENDATION": "",
+            "CAPA RECOMMENDATION": "",
+            "SUMMARY": "",
+        }
+
+    return {
+        "risk_classification": sections.get("RISK CLASSIFICATION", ""),
+        "root_cause_recommendation": sections.get("ROOT CAUSE RECOMMENDATION", ""),
+        "capa_recommendation": sections.get("CAPA RECOMMENDATION", ""),
+        "summary": sections.get("SUMMARY", ""),
+        "completeness_score": completeness_score,
+        "completeness_gaps": completeness_gaps,
+        "duplicate_matches": duplicate_matches,
+    }

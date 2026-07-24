@@ -1,5 +1,6 @@
 """Application configuration loaded from environment variables."""
 
+import re
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,9 +23,12 @@ class Settings(BaseSettings):
 
     @property
     def api_key_list(self) -> list[str]:
-        """Support multiple comma-separated Gemini API keys for rotation."""
+        """Support multiple comma-separated Gemini API keys; also extracts AIzaSy keys from malformed strings."""
         if not self.gemini_api_key:
             return []
+        keys = re.findall(r"AIzaSy[A-Za-z0-9_-]+", self.gemini_api_key)
+        if keys:
+            return list(dict.fromkeys(keys))
         return [k.strip() for k in self.gemini_api_key.split(",") if k.strip()]
 
     @property

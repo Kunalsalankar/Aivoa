@@ -8,6 +8,7 @@ from langgraph.graph import StateGraph, END
 
 from app.agents.state import ComplaintExtractionState
 from app.services.llm_service import gemini_client
+from app.services.response_utils import parse_json_response
 
 EXTRACTION_SYSTEM_PROMPT = """You are an expert Quality Assurance specialist in pharmaceutical manufacturing 
 (API and FDF - Active Pharmaceutical Ingredient and Finished Dosage Form).
@@ -66,8 +67,16 @@ Return JSON with this exact structure:
 
     try:
         response = await gemini_client.generate_json(prompt, EXTRACTION_SYSTEM_PROMPT)
-        cleaned = re.sub(r"```json\s*|\s*```", "", response).strip()
-        data = json.loads(cleaned)
+        try:
+            data = parse_json_response(response)
+        except Exception as e:
+            return {
+                **state,
+                "extracted_fields": {},
+                "confidence": 0.0,
+                "errors": [f"Extraction failed: {str(e)}", f"raw_response: {response[:1000]}"],
+                "status": "failed",
+            }
 
         confidence = float(data.pop("confidence", 0.7))
         return {

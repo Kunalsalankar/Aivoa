@@ -112,7 +112,7 @@ export default function AIAssistant() {
             <div className="progress-fill" style={{ width: `${extraction.progress}%` }} />
           </div>
           <p className="progress-message">
-            Analyzing document content and extracting key details... Please wait, this may take a few moments.
+            Analyzing document with AI... This uses 2 Gemini calls and may take 30–90 seconds. Please wait.
           </p>
         </div>
       )}

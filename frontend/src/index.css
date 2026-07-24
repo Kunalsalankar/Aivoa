@@ -426,6 +426,29 @@ body {
   letter-spacing: 0.3px;
 }
 
+.analysis-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.small-btn {
+  background: transparent;
+  border: 1px solid var(--gray-200);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.small-btn:hover { background: var(--gray-50); }
+
 .analysis-card p {
   font-size: 13px;
   color: var(--gray-600);
@@ -438,6 +461,8 @@ body {
 .analysis-card.capa { border-left: 3px solid var(--primary); }
 .analysis-card.summary { border-left: 3px solid var(--success); }
 .analysis-card.duplicate { border-left: 3px solid #9333ea; }
+
+.ai-analysis-panel .btn-secondary { padding: 8px 12px; font-size: 13px; }
 
 .completeness-score {
   display: flex;

@@ -1,5 +1,6 @@
 """Complaint management API routes."""
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
 
@@ -13,11 +14,15 @@ from app.schemas.complaint import (
 from app.services.complaint_service import ComplaintService
 from app.services.document_parser import document_parser
 from app.agents.extraction_agent import extraction_agent
-from app.agents.analysis_agent import analysis_agent
+from app.agents.analysis_agent import run_fast_analysis
 from app.agents.chat_agent import chat_agent
+from app.config import get_settings
 from app.models.chat_message import ChatMessage, MessageRole
+import json
 
 router = APIRouter(prefix="/api/complaints", tags=["Complaints"])
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 def _complaint_to_dict(complaint) -> dict:
@@ -50,6 +55,7 @@ def _complaint_to_dict(complaint) -> dict:
 
 async def _run_extraction_pipeline(text: str, db: Session, source: str | None = None) -> ExtractionResponse:
     """Run LangGraph extraction + analysis pipeline."""
+    logger.info("Starting extraction pipeline (source=%s)...", source)
     extraction_result = await extraction_agent.ainvoke({
         "raw_text": text,
         "extracted_fields": {},
@@ -58,37 +64,45 @@ async def _run_extraction_pipeline(text: str, db: Session, source: str | None = 
         "status": "pending",
     })
 
+    logger.info("Extraction agent finished with status=%s", extraction_result.get("status"))
+
     extracted = extraction_result.get("extracted_fields", {})
     confidence = extraction_result.get("confidence", 0.0)
 
     existing = ComplaintService.list_all(db, limit=100)
     existing_dicts = [_complaint_to_dict(c) for c in existing]
 
-    analysis_result = await analysis_agent.ainvoke({
-        "complaint_data": extracted,
-        "existing_complaints": existing_dicts,
-        "risk_classification": "",
-        "root_cause_recommendation": "",
-        "capa_recommendation": "",
-        "summary": "",
-        "completeness_score": 0.0,
-        "completeness_gaps": [],
-        "duplicate_matches": [],
-        "errors": [],
-        "status": "pending",
-    })
+    analysis_result = await run_fast_analysis(extracted, existing_dicts)
+
+    def _as_string(v):
+        if v is None:
+            return None
+        if isinstance(v, (dict, list)):
+            try:
+                return json.dumps(v, ensure_ascii=False)
+            except Exception:
+                return str(v)
+        return str(v)
+
+    completeness_gaps = analysis_result.get("completeness_gaps") or []
+    if not isinstance(completeness_gaps, list):
+        completeness_gaps = [str(completeness_gaps)]
+
+    duplicate_matches = analysis_result.get("duplicate_matches") or []
+    if not isinstance(duplicate_matches, list):
+        duplicate_matches = [duplicate_matches]
 
     return ExtractionResponse(
         success=True,
         extracted_data=ExtractionResult(**extracted, confidence=confidence),
         ai_analysis=AIAnalysisResult(
-            risk_classification=analysis_result.get("risk_classification"),
-            root_cause_recommendation=analysis_result.get("root_cause_recommendation"),
-            capa_recommendation=analysis_result.get("capa_recommendation"),
-            summary=analysis_result.get("summary"),
+            risk_classification=_as_string(analysis_result.get("risk_classification")),
+            root_cause_recommendation=_as_string(analysis_result.get("root_cause_recommendation")),
+            capa_recommendation=_as_string(analysis_result.get("capa_recommendation")),
+            summary=_as_string(analysis_result.get("summary")),
             completeness_score=analysis_result.get("completeness_score"),
-            completeness_gaps=analysis_result.get("completeness_gaps"),
-            duplicate_matches=analysis_result.get("duplicate_matches"),
+            completeness_gaps=completeness_gaps,
+            duplicate_matches=duplicate_matches,
         ),
         message="Document analyzed successfully. Review extracted fields and save the complaint.",
     )
@@ -99,10 +113,28 @@ async def extract_from_document(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    content = await file.read()
-    document_parser.validate_file(file.filename or "unknown", len(content))
-    text = document_parser.parse(content, file.filename or "document.txt")
-    return await _run_extraction_pipeline(text, db, source=file.filename)
+    try:
+        content = await file.read()
+        document_parser.validate_file(file.filename or "unknown", len(content))
+        text = document_parser.parse(content, file.filename or "document.txt")
+    except ValueError as e:
+        logger.info("Document validation error for %s: %s", file.filename, str(e))
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception("Document parse failed for %s", file.filename)
+        raise HTTPException(status_code=400, detail="Invalid or unsupported document uploaded")
+
+    try:
+        return await _run_extraction_pipeline(text, db, source=file.filename)
+    except RuntimeError as e:
+        logger.exception("AI runtime error during document extraction for %s", file.filename)
+        raise HTTPException(status_code=502, detail="AI service error: " + str(e))
+    except Exception as e:
+        logger.exception("Unexpected error during document extraction for %s", file.filename)
+        detail = "Failed to extract data from document"
+        if settings.app_env != "production":
+            detail = f"Failed to extract data from document: {str(e)}"
+        raise HTTPException(status_code=500, detail=detail)
 
 
 @router.post("/extract/text", response_model=ExtractionResponse)
@@ -112,7 +144,17 @@ async def extract_from_text(
 ):
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="Text content cannot be empty")
-    return await _run_extraction_pipeline(request.text, db)
+    try:
+        return await _run_extraction_pipeline(request.text, db)
+    except RuntimeError as e:
+        logger.exception("AI runtime error during text extraction")
+        raise HTTPException(status_code=502, detail="AI service error: " + str(e))
+    except Exception as e:
+        logger.exception("Unexpected error during text extraction")
+        detail = "Failed to extract data from text"
+        if settings.app_env != "production":
+            detail = f"Failed to extract data from text: {str(e)}"
+        raise HTTPException(status_code=500, detail=detail)
 
 
 @router.post("/", response_model=ComplaintResponse, status_code=201)
