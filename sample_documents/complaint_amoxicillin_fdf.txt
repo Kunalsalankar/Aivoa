@@ -1,0 +1,35 @@
+Subject: RE: Packaging Defect - Amoxicillin Trihydrate FDF Batch AMX-FDF-2025-112
+
+From: procurement@medicorp.in
+To: customer.service@aivoa-pharma.com
+Date: July 20, 2025
+
+Hello AIVOA Team,
+
+We received shipment #SH-2025-7821 containing Amoxicillin Trihydrate Capsules 500mg (Batch AMX-FDF-2025-112) on July 18, 2025.
+
+COMPLAINT TYPE: Packaging Defect
+
+ISSUE DESCRIPTION:
+Upon visual inspection of 50 random sample units from the shipment of 10,000 capsules (500 mg strength), we found that approximately 15% of blister packs had incomplete sealing at the edges. Two units showed visible moisture ingress through the compromised seal.
+
+Product Details:
+- Product Name: Amoxicillin Trihydrate Capsules
+- Strength: 500 mg
+- Batch Number: AMX-FDF-2025-112
+- Manufacturing Date: June 5, 2025
+- Expiry Date: May 31, 2027
+- Quantity Affected: 1,500 capsules (estimated 15% of batch)
+
+Customer: MediCorp Pharmaceuticals India Ltd.
+Complaint Source: Email
+Complaint Date: July 20, 2025
+
+We classify this as a Minor severity issue but request High priority investigation due to monsoon season humidity concerns in our warehouse.
+
+Please investigate the blister sealing process parameters and provide CAPA within 30 days.
+
+Best regards,
+Rajesh Kumar
+Procurement Manager
+MediCorp Pharmaceuticals India Ltd.

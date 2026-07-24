@@ -1,0 +1,46 @@
+Subject: URGENT - Quality Complaint - Metformin HCl API Batch MTF-2025-0847
+
+From: qualityassurance@pharmasolutions.eu
+To: qa-complaints@aivoa-pharma.com
+Date: July 15, 2025
+
+Dear AIVOA Quality Team,
+
+We are writing to formally register a customer complaint regarding a recent shipment of Metformin Hydrochloride API received at our facility in Munich, Germany.
+
+COMPLAINT DETAILS:
+-------------------
+Customer: PharmaSolutions Europe GmbH
+Product: Metformin Hydrochloride API
+Grade/Strength: USP Grade, 99.5% min purity
+Batch/Lot Number: MTF-2025-0847
+Manufacturing Date: March 12, 2025
+Expiry/Retest Date: March 11, 2028
+Quantity Affected: 250 kg (of 500 kg total shipment)
+
+NATURE OF COMPLAINT:
+During incoming quality control testing, our laboratory identified that the assay result for this batch was 97.8%, which is below our agreed specification of NLT 99.0%. Additionally, we observed slight discoloration (light yellow tint) in approximately 30% of the containers, whereas the product should be white to off-white crystalline powder.
+
+The complaint was identified on July 14, 2025, during routine IQC testing per our SOP-QC-001.
+
+IMMEDIATE ACTIONS TAKEN:
+- Batch placed on quality hold
+- Affected containers segregated in quarantine area
+- Production using this material has been suspended
+
+We request your immediate investigation and response within 15 business days as per our quality agreement (QA-2024-PS-001).
+
+Please provide:
+1. Root cause analysis
+2. Impact assessment on other batches
+3. Corrective and preventive action plan
+4. Certificate of Analysis for retained samples
+
+This is classified as a Major quality defect with potential impact on patient safety given the API is used in Type 2 diabetes medications.
+
+Regards,
+Dr. Elena Hoffmann
+Head of Quality Assurance
+PharmaSolutions Europe GmbH
+qualityassurance@pharmasolutions.eu
++49 89 1234 5678
